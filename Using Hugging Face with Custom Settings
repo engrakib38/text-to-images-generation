@@ -1,0 +1,73 @@
+# Alternative implementation with more control
+!pip install diffusers transformers accelerate scipy ftfy
+
+from diffusers import StableDiffusionPipeline, DPMSolverMultistepScheduler
+import torch
+
+# Load model with different scheduler
+model_id = "runwayml/stable-diffusion-v1-5"
+pipe = StableDiffusionPipeline.from_pretrained(
+    model_id,
+    torch_dtype=torch.float16,
+    safety_checker=None,  # Disable safety checker for more creative freedom
+    requires_safety_checker=False
+)
+
+# Use DPM-Solver++ for faster inference
+pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
+pipe = pipe.to("cuda")
+
+def advanced_generation(prompt, negative_prompt="", width=512, height=512, seed=None):
+    """
+    Advanced image generation with more parameters
+    """
+    if seed is not None:
+        torch.manual_seed(seed)
+    
+    generator = torch.Generator(device="cuda").manual_seed(seed) if seed else None
+    
+    result = pipe(
+        prompt=prompt,
+        negative_prompt=negative_prompt,
+        width=width,
+        height=height,
+        guidance_scale=7.5,
+        num_inference_steps=25,
+        generator=generator
+    )
+    
+    return result.images[0]
+
+# Generate with specific parameters
+prompt = "A cyberpunk cityscape at night with neon lights and flying cars"
+negative_prompt = "blurry, low quality, distorted"
+image = advanced_generation(prompt, negative_prompt, seed=42)
+
+plt.figure(figsize=(10, 10))
+plt.imshow(image)
+plt.axis('off')
+plt.title("Generated Image")
+plt.show()
+
+# Install Gradio
+!pip install gradio
+
+import gradio as gr
+
+# Create Gradio interface
+iface = gr.Interface(
+    fn=advanced_generation,
+    inputs=[
+        gr.Textbox(label="Prompt"),
+        gr.Textbox(label="Negative Prompt"),
+        gr.Slider(minimum=256, maximum=1024, value=512, step=64, label="Width"),
+        gr.Slider(minimum=256, maximum=1024, value=512, step=64, label="Height"),
+        gr.Number(label="Seed (optional)")
+    ],
+    outputs=gr.Image(label="Generated Image"),
+    title="Stable Diffusion Advanced Image Generator",
+    description="Generate images with more control over parameters."
+)
+
+# Launch the Gradio interface
+iface.launch(debug=True)
