@@ -1,0 +1,83 @@
+# Install required packages
+!pip install diffusers transformers accelerate torch xformers
+
+# Install Gradio
+!pip install gradio
+
+import torch
+from diffusers import StableDiffusionPipeline
+from PIL import Image
+import matplotlib.pyplot as plt
+
+# Load the Stable Diffusion model
+model_id = "runwayml/stable-diffusion-v1-5"
+pipe = StableDiffusionPipeline.from_pretrained(
+    model_id,
+    torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32
+)
+
+# Move to GPU if available
+device = "cuda" if torch.cuda.is_available() else "cpu"
+pipe = pipe.to(device)
+
+# Function to generate and display images
+def generate_image(prompt, num_images=1, steps=50, guidance_scale=7.5):
+    """
+    Generate images from text prompt
+
+    Args:
+        prompt (str): Text description of the image
+        num_images (int): Number of images to generate
+        steps (int): Number of denoising steps
+        guidance_scale (float): How closely to follow the prompt
+    """
+    with torch.autocast(device_type='cuda' if device == 'cuda' else 'cpu'):
+        images = pipe(
+            prompt,
+            num_images_per_prompt=num_images,
+            num_inference_steps=steps,
+            guidance_scale=guidance_scale
+        ).images
+
+    # Display images
+    fig, axes = plt.subplots(1, num_images, figsize=(5*num_images, 5))
+    if num_images == 1:
+        axes = [axes]
+
+    for i, img in enumerate(images):
+        axes[i].imshow(img)
+        axes[i].set_title(f"Image {i+1}")
+        axes[i].axis('off')
+
+    plt.tight_layout()
+    plt.show()
+
+    return images
+
+# Generate images
+prompt = "A beautiful sunset over a mountain lake, digital art"
+generated_images = generate_image(prompt, num_images=2)
+
+# Save images
+for i, img in enumerate(generated_images):
+    img.save(f"generated_image_{i}.png")
+
+#Import gradio interfaces for input and output interfaces. 
+import gradio as gr
+
+# Create Gradio interface
+iface = gr.Interface(
+    fn=generate_image,
+    inputs=[
+        gr.Textbox(label="Enter your prompt"),
+        gr.Slider(minimum=1, maximum=4, value=1, step=1, label="Number of images"),
+        gr.Slider(minimum=10, maximum=100, value=50, step=1, label="Inference steps"),
+        gr.Slider(minimum=1.0, maximum=15.0, value=7.5, step=0.1, label="Guidance scale")
+    ],
+    outputs=gr.Gallery(label="Generated Images"),
+    title="Stable Diffusion Image Generator",
+    description="Generate images from text prompts using Stable Diffusion."
+)
+
+# Launch the Gradio interface
+iface.launch(debug=True)
