@@ -1,0 +1,71 @@
+# Try different models
+def load_different_model(model_name):
+    """Load different Stable Diffusion models"""
+    pipe = StableDiffusionPipeline.from_pretrained(
+        model_name,
+        torch_dtype=torch.float16,
+        safety_checker=None,
+        requires_safety_checker=False
+    )
+    return pipe.to("cuda")
+
+# Available models
+models = {
+    "SD 1.5": "runwayml/stable-diffusion-v1-5",
+    "SD 2.1": "stabilityai/stable-diffusion-2-1",
+}
+
+# Compare different models
+test_prompt = "A majestic dragon flying over a medieval castle"
+
+for model_name, model_id in models.items():
+    print(f"Generating with {model_name}...")
+    try:
+        pipe = load_different_model(model_id)
+        image = pipe(test_prompt).images[0]
+        
+        plt.figure(figsize=(8, 8))
+        plt.imshow(image)
+        plt.title(f"{model_name}: {test_prompt}")
+        plt.axis('off')
+        plt.show()
+        
+        # Clean up GPU memory
+        del pipe
+        torch.cuda.empty_cache()
+        
+    except Exception as e:
+        print(f"Error with {model_name}: {e}")
+
+import gradio as gr
+
+def generate_image_gradio(model_name, prompt):
+    """Generate an image using the selected Stable Diffusion model and prompt."""
+    try:
+        model_id = models[model_name]
+        pipe = load_different_model(model_id)
+        image = pipe(prompt).images[0]
+
+        # Clean up GPU memory
+        del pipe
+        torch.cuda.empty_cache()
+
+        return image
+
+    except Exception as e:
+        return f"Error generating image: {e}"
+
+# Create Gradio interface
+iface = gr.Interface(
+    fn=generate_image_gradio,
+    inputs=[
+        gr.Dropdown(list(models.keys()), label="Select Model"),
+        gr.Textbox(label="Enter Prompt")
+    ],
+    outputs=gr.Image(type="pil", label="Generated Image"),
+    title="Stable Diffusion Model Comparison",
+    description="Generate images using different Stable Diffusion models."
+)
+
+# Launch the interface
+iface.launch()
